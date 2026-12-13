@@ -203,10 +203,11 @@ ol.steps li{margin-bottom:6px}
 <script>
 'use strict';
 /* ================= config ================= */
-const START = '2026-12-01';
+const START = '2026-12-13';
 const TOTAL = 30;
-const PREP  = '2026-11-30';
-const KEY   = 'detox30.v1';
+const PREP  = '2026-12-12';
+const KEY   = 'detox30.v2';
+const OLD_KEY = 'detox30.v1';
 const DOW   = ['ראשון','שני','שלישי','רביעי','חמישי','שישי','שבת'];
 const MON   = ['ינואר','פברואר','מרץ','אפריל','מאי','יוני','יולי','אוגוסט','ספטמבר','אוקטובר','נובמבר','דצמבר'];
 const CRIT  = ['wake','nophoneAM','clean','homefood','nophonePM','sleep'];
@@ -223,13 +224,18 @@ const END = addDays(START, TOTAL-1);
 const todayStr = () => ymd(new Date());
 const longDate = s => { const d = parse(s); return 'יום '+DOW[d.getDay()]+', '+d.getDate()+' ב'+MON[d.getMonth()]; };
 const inRange = s => s >= START && s <= END;
+const shortDate = s => { const d = parse(s); return d.getDate()+'.'+(d.getMonth()+1); };
+const startLong = () => { const d = parse(START); return d.getDate()+' ב'+MON[d.getMonth()]; };
 const esc = v => String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 /* ================= storage ================= */
 function blank(){ return {v:1, days:{}, prep:{}, max:{pull:'',dips:'',push:''}, lastBackup:null, hideInstall:false}; }
 function load(){
   try { const raw = localStorage.getItem(KEY); if (raw){ const s = JSON.parse(raw); return Object.assign(blank(), s); } } catch(e){}
-  return blank();
+  // התחלה מחדש: מתחילים נקי, ושומרים רק את צ׳קליסט ההכנה ואת הסתרת באנר ההתקנה מהניסיון הקודם
+  const fresh = blank();
+  try { const old = JSON.parse(localStorage.getItem(OLD_KEY) || 'null'); if (old){ fresh.prep = old.prep || {}; fresh.hideInstall = !!old.hideInstall; } } catch(e){}
+  return fresh;
 }
 let state = load();
 function save(){
@@ -256,6 +262,7 @@ function sched(s){
   };
 }
 const KIND_LABEL = {office:'יום משרד', home:'יום בית', fri:'שישי', sat:'שבת, מנוחה'};
+function testDay(){ for (let i = 21; i < 28; i++){ const s = addDays(START, i); if (parse(s).getDay() === 4) return s; } return addDays(START, 21); }
 const week = s => Math.min(4, Math.max(1, Math.floor(idxOf(s)/7)+1));
 
 /* ================= workouts ================= */
@@ -307,12 +314,11 @@ function workout(s){
 /* ================= checklist ================= */
 function sections(s){
   const c = sched(s), w = workout(s);
-  const foodSub = c.dow === 0 ? 'Meal prep לשבוע, וגם התיק למשרד' : c.beforeOffice ? 'וגם התיק למשרד' : '';
   const out = [];
   out.push({id:'am', title:'בוקר', tone:'dawn', items:[
     {id:'wake', t:c.wake, label:'קמתי בזמן', sub:'שעון מעורר רגיל, הטלפון מחוץ לחדר'},
     {id:'nophoneAM', t:c.wake+'–'+c.amEnd, label:'שעה ראשונה בלי טלפון'},
-    {id:'coffee', label:'קפה שחור + קריאטין'},
+    {id:'creatine', label:'קריאטין'},
     {id:'meditate', label:'מדיטציה וסדר יום'},
     {id:'shake', t:'10:00', label:'שייק חלבון + אומגה 3'}
   ]});
@@ -322,7 +328,6 @@ function sections(s){
     {id:'clean', label:'בלי אלכוהול ובלי עישון'},
     {id:'homefood', label:'בלי טייק אווי ומשלוחים'},
     {id:'caffeine', t:'14:00', label:'קפה אחרון עד 14:00'},
-    {id:'foodprep', label:'אוכל למחר מוכן', sub:foodSub},
     {id:'gaming', t:c.game, label:'גיימינג עד שעה וחצי', sub:'כולל משחקים בטלפון', lock:true}
   ]});
   out.push({id:'pm', title:'ערב', tone:'dusk', items:[
@@ -337,7 +342,7 @@ function sections(s){
 const allItems = s => sections(s).flatMap(x => x.items);
 function gamingLocked(s){
   const r = rec(s).c;
-  const need = ['wake','nophoneAM','coffee','meditate','shake','foodprep'];
+  const need = ['wake','nophoneAM','creatine','meditate','shake'];
   if (workout(s)) need.push('workout');
   return !need.every(id => r[id]);
 }
@@ -388,7 +393,7 @@ function overall(){
   }
   return {elapsed, full, rate: elapsed ? Math.round(full/elapsed*100) : 0};
 }
-const HABIT_NAMES = {wake:'קימה בזמן', nophoneAM:'שעה בלי טלפון בבוקר', coffee:'קפה + קריאטין', meditate:'מדיטציה וסדר יום', shake:'שייק + אומגה 3', workout:'אימון', clean:'בלי אלכוהול ועישון', homefood:'בלי טייק אווי', caffeine:'קפה אחרון עד 14:00', foodprep:'אוכל למחר', gaming:'גיימינג במסגרת', nophonePM:'שעה בלי טלפון בערב', teeth:'צחצוח שיניים', gratitude:'מחברת תודה', magnesium:'מגנזיום', sleep:'שינה בזמן'};
+const HABIT_NAMES = {wake:'קימה בזמן', nophoneAM:'שעה בלי טלפון בבוקר', creatine:'קריאטין', meditate:'מדיטציה וסדר יום', shake:'שייק + אומגה 3', workout:'אימון', clean:'בלי אלכוהול ועישון', homefood:'בלי טייק אווי', caffeine:'קפה אחרון עד 14:00', gaming:'גיימינג במסגרת', nophonePM:'שעה בלי טלפון בערב', teeth:'צחצוח שיניים', gratitude:'מחברת תודה', magnesium:'מגנזיום', sleep:'שינה בזמן'};
 
 /* ================= UI state ================= */
 let tab = 'today';
@@ -430,7 +435,7 @@ function itemRow(it, s, r, toneLocked){
   const checked = !!r.c[it.id];
   const locked = it.lock && !checked && toneLocked;
   const crit = CRIT.includes(it.id);
-  const sub = locked ? 'נפתח אחרי הבוקר, האימון ואוכל למחר' : it.sub;
+  const sub = locked ? 'נפתח אחרי הבוקר והאימון' : it.sub;
   let h = '<div class="item"><button class="tap" role="checkbox" aria-checked="'+checked+'" data-act="toggle" data-id="'+it.id+'"'+(locked?' disabled':'')+'>'
     + '<span class="box">'+CHECK+'</span>'
     + '<span class="txt"><span class="lbl">'+(crit?'<span class="dia" title="חובה לרצף"></span>':'')+esc(it.label)+'</span>'
@@ -484,7 +489,7 @@ function renderPrep(){
   const t = todayStr();
   const done = PREP_ITEMS.filter(p => state.prep[p.id]).length;
   let h = navBar();
-  h += '<div class="hero"><div class="daynum word">הכנה</div><div class="herotext"><div class="of">'+(t < START ? (addDays(t,1) === START ? 'מחר מתחילים' : 'מתחילים ב-1 בדצמבר') : 'יום ההתארגנות')+'</div><div class="date">'+longDate(PREP)+'</div></div></div>';
+  h += '<div class="hero"><div class="daynum word">הכנה</div><div class="herotext"><div class="of">'+(t < START ? (addDays(t,1) === START ? 'מחר מתחילים' : 'מתחילים ב-'+startLong()) : 'יום ההתארגנות')+'</div><div class="date">'+longDate(PREP)+'</div></div></div>';
   h += strip();
   h += installBanner();
   h += '<section class="sec prep"><div class="sechead"><h2>לפני שמתחילים</h2><span class="count">'+done+'/'+PREP_ITEMS.length+'</span></div>';
@@ -493,13 +498,14 @@ function renderPrep(){
     h += '<div class="item"><button class="tap" role="checkbox" aria-checked="'+ck+'" data-act="prep" data-id="'+p.id+'"><span class="box">'+CHECK+'</span><span class="txt"><span class="lbl">'+esc(p.label)+'</span>'+(p.sub?'<span class="sub">'+esc(p.sub)+'</span>':'')+'</span></button></div>';
   });
   h += '</section>';
-  h += '<div class="card"><p><b>בלילה של יום ההכנה:</b> כיבוי מסכים ב-22:00 ושינה ב-23:00, כדי לקום ב-1.12 ב-07:30.</p><p class="muted" style="margin:0">ביום שלישי 1.12 מתחיל יום 1. לחיצה על "הבא" מראה אותו.</p></div>';
+  const pc = sched(PREP), sc = sched(START);
+  h += '<div class="card"><p><b>בלילה של יום ההכנה:</b> כיבוי מסכים ב-'+pc.off+' ושינה ב-'+pc.bed+', כדי לקום ב-'+shortDate(START)+' ב-'+sc.wake+'.</p><p class="muted" style="margin:0">ביום '+DOW[parse(START).getDay()]+' '+shortDate(START)+' מתחיל יום 1. לחיצה על "הבא" מראה אותו.</p></div>';
   return h;
 }
 
 function renderMonth(){
   const st = streak(), ov = overall();
-  let h = '<h1>החודש</h1>';
+  let h = '<h1>החודש</h1><div class="route" style="margin:-8px 0 14px">'+shortDate(START)+' עד '+shortDate(END)+'</div>';
   h += '<div class="stats"><div class="stat"><b>'+st.cur+'</b><span>רצף נוכחי</span></div><div class="stat"><b>'+st.best+'</b><span>הרצף הארוך</span></div><div class="stat"><b>'+ov.rate+'%</b><span>ימים מלאים</span></div></div>';
   h += '<div class="cal">';
   ['א','ב','ג','ד','ה','ו','ש'].forEach(d => h += '<div class="wd">'+d+'</div>');
@@ -509,7 +515,7 @@ function renderMonth(){
   for (let i = 0; i < TOTAL; i++){
     const s = addDays(START, i), stt = dayStatus(s);
     const cls = stt === 'open' ? '' : stt;
-    h += '<button class="'+cls+(s===t?' today':'')+'" data-act="goto" data-d="'+s+'" aria-label="'+longDate(s)+'">'+parse(s).getDate()+'</button>';
+    h += '<button class="'+cls+(s===t?' today':'')+'" data-act="goto" data-d="'+s+'" aria-label="'+longDate(s)+'">'+(parse(s).getDate()===1 ? shortDate(s) : parse(s).getDate())+'</button>';
   }
   h += '</div>';
   h += '<div class="keys"><span><i style="background:var(--done)"></i>יום מלא</span><span><i style="background:var(--done-soft)"></i>בתהליך</span><span><i style="background:var(--slip-soft)"></i>חלקי</span><span><i style="background:var(--dawn-soft)"></i>חריגה מתוכננת</span></div>';
@@ -533,7 +539,7 @@ function renderMonth(){
     });
     h += '</details>';
   }
-  if (!any) h += '<div class="card muted">הסיכום יופיע כאן אחרי היום הראשון, ב-1 בדצמבר.</div>';
+  if (!any) h += '<div class="card muted">הסיכום יופיע כאן אחרי היום הראשון, ב-'+startLong()+'.</div>';
   return h;
 }
 
@@ -577,7 +583,7 @@ function renderTrain(){
   h += '<h3>מקסימום</h3><div class="card"><table class="rows">'
      + '<tr><td></td><td class="muted" style="font-weight:400">בהתחלה</td><td class="muted" style="font-weight:400">אחרי החודש</td></tr>'
      + [['מתח','pull'],['מקבילים','dips'],['שכיבות סמיכה','push']].map(([a,k]) => '<tr><td>'+a+'</td><td>'+BASE_MAX[k]+'</td><td>'+(state.max[k] ? esc(state.max[k]) : '—')+'</td></tr>').join('')
-     + '</table><div class="route">הבדיקה ביום חמישי 24.12, שבוע 4.</div></div>';
+     + '</table><div class="route">הבדיקה ביום חמישי '+shortDate(testDay())+', שבוע 4.</div></div>';
   return h;
 }
 
